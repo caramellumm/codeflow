@@ -241,31 +241,21 @@ CodeFlow extracts functions and analyzes dependencies for:
 GitHub API has rate limits:
 - **Without token:** 60 requests/hour
 - **With Personal Access Token:** 5,000 requests/hour
-- **With GitHub App:** 5,000 requests/hour per installation
 
 ### Authentication Methods
 
 #### Personal Access Token (PAT)
-1. Create a [GitHub Personal Access Token](https://github.com/settings/tokens) with `repo` scope
+1. Create a [fine-grained Personal Access Token](https://github.com/settings/tokens?type=beta) with read-only **Contents** permission on the repos you want to analyze
 2. Paste it in the Token field
-3. Analyze your private repos
+3. Analyze your public or private repos
 
-#### GitHub App Authentication
-For teams and organizations, GitHub App provides better security and higher rate limits:
+**Security tips:**
+- Prefer fine-grained PATs over classic tokens — scope by repo and expire automatically
+- Use the shortest expiration that fits your workflow
+- Revoke the token when done
 
-1. Create a [GitHub App](https://github.com/settings/apps) with repository permissions
-2. Install the app on your organization or personal account
-3. Generate an installation access token
-4. Paste the token in the Token field
-
-**Benefits of GitHub App:**
-- ✅ Fine-grained permissions control
-- ✅ Revocable access per installation
-- ✅ Higher rate limits (5,000 requests/hour)
-- ✅ Audit logging and security monitoring
-- ✅ No need to share personal credentials
-
-For larger repositories or team usage, we recommend using GitHub App authentication.
+#### Why not GitHub App?
+We intentionally don't support GitHub App authentication client-side. The Apps flow requires signing a JWT with an RSA private key, and exposing that key in a browser provides no functional benefit over a fine-grained PAT while creating a much larger blast radius if leaked. If you need installation-scoped access, generate the installation token server-side (e.g. `gh auth token --app`) and paste the resulting token in the Token field — it works exactly like a PAT.
 
 ---
 

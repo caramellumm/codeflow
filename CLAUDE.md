@@ -8,8 +8,8 @@ CodeFlow é uma aplicação **100% client-side** para visualização de arquitet
 - **UI:** React 18 (UMD via CDN)
 - **Parsing:** Acorn (JS), tree-sitter + WASM (Python/Java)
 - **Visualização:** D3 v7 + D3-Sankey
-- **Crypto:** jsrsasign (para assinar JWT de GitHub App)
-- **Build:** **não há.** Tudo está em `index.html`, um único arquivo ~395KB.
+- **Build:** **não há.** Tudo está em `index.html`, um único arquivo.
+- **Autenticação:** apenas No Auth (60 req/h) ou Personal Access Token (5000 req/h). O fluxo GitHub App foi removido intencionalmente — ver seção "Decisões de segurança".
 
 ### Estrutura do repositório
 
@@ -38,7 +38,7 @@ Nenhum `npm install`, nenhum `build`, nenhum servidor de dev.
 
 ### Origens de dados e fluxo
 
-1. Usuário informa `owner/repo` (ou URL do GitHub) e opcionalmente um PAT/GitHub App.
+1. Usuário informa `owner/repo` (ou URL do GitHub) e opcionalmente um PAT.
 2. App busca estrutura + conteúdo via `api.github.com`.
 3. Parse + análise ocorrem **no browser** (memória).
 4. Grafo e insights são renderizados.
@@ -48,7 +48,6 @@ Nenhum `npm install`, nenhum `build`, nenhum servidor de dev.
 
 A app manuseia em memória:
 - **GitHub PAT** (com escopo `repo` possivelmente incluindo privados)
-- **Chave RSA privada de GitHub App** (se usado o fluxo `github_app`)
 - **Código-fonte completo do repo analisado**
 - **Lista de vulnerabilidades detectadas** (mapa de exploração pronto)
 
@@ -88,9 +87,19 @@ A diretiva mais crítica é `connect-src` — transforma qualquer XSS potencial 
 
 `<meta name="referrer" content="no-referrer">` impede que a URL da página vaze em headers `Referer` para CDNs e fontes.
 
-### 4. Tokens e chaves em memória apenas
+### 4. Tokens em memória apenas
 
-PAT e chave privada ficam apenas em variáveis React state (`index.html:2730, 2824, 2827`). Nunca são gravados em `localStorage`, cookies ou enviados a qualquer endpoint fora `api.github.com`.
+O PAT fica apenas em variável React state. Nunca é gravado em `localStorage`, cookies ou enviado a qualquer endpoint fora `api.github.com`.
+
+### 5. GitHub App removido intencionalmente
+
+O fluxo `authMethod === 'github_app'` existia antes e foi removido porque:
+- Exigia colar uma chave RSA privada PEM no browser para assinar JWTs via `jsrsasign`.
+- A chave privada de uma GitHub App permite personificar a App em **todas as instalações** — blast radius desproporcional.
+- **Nenhuma capacidade funcional** era desbloqueada vs. PAT: mesmo rate limit (5000/h), mesma leitura, mesma autenticação `Bearer`.
+- Fine-grained PATs já oferecem permissão granular por repo, expiração e auditoria — os bullets de "benefícios" do antigo README eram falsos contrastes.
+
+Se alguém pedir para "trazer de volta o modo GitHub App", **não reintroduzir a assinatura de JWT client-side**. A alternativa correta é o usuário gerar o installation token fora do browser (`gh auth token --app` ou via backend próprio) e colar no campo PAT existente — funciona identicamente.
 
 ## Regras de manutenção (seguir sempre)
 
@@ -128,7 +137,8 @@ Padrão obrigatório: escapar `&`, `<`, `>` antes de qualquer substituição que
 - ❌ Relaxar `connect-src` da CSP.
 - ❌ Persistir credenciais.
 - ❌ Usar `innerHTML` com conteúdo de arquivo do repo analisado sem escape.
-- ❌ Recomendar usar o fluxo GitHub App (chave privada em browser é anti-padrão; preferir PAT de escopo mínimo).
+- ❌ Reintroduzir assinatura de JWT GitHub App client-side (ver seção "Decisões de segurança", item 5).
+- ❌ Re-adicionar `jsrsasign` ou libs de crypto assimétrica ao bundle — indica que alguém está retornando a um fluxo que manipula chaves privadas no browser.
 
 ## Convenções de código
 
@@ -141,9 +151,11 @@ Padrão obrigatório: escapar `&`, `<`, `>` antes de qualquer substituição que
 
 | O que | Onde |
 |---|---|
-| Fluxo de autenticação GitHub | `index.html:2260-2400` |
+| Objeto `GitHub` (fetch + rate limit) | `index.html:2264+` |
 | Parser tree-sitter (init + WASM) | `index.html:444-491` |
 | Escape HTML + syntax highlight | `index.html:3452-3498` |
-| `dangerouslySetInnerHTML` (único uso) | `index.html:5211` |
-| Scan de issues de segurança | `index.html:994-1140` |
-| Export JSON/MD/TXT (local apenas) | `index.html:4161-4383` |
+| `dangerouslySetInnerHTML` (único uso) | buscar `dangerouslySetInnerHTML` |
+| Scan de issues de segurança | buscar `function\s+detectSecurityIssues` ou `Hardcoded Secret` |
+| Export JSON/MD/TXT (local apenas) | buscar `exportJSON\|exportMarkdown` |
+
+> Linhas exatas podem mudar com refactors. Use grep semântico (`rg 'dangerouslySetInnerHTML'`) em vez de números literais quando as linhas deixarem de bater.
